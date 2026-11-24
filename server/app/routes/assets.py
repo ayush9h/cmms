@@ -60,3 +60,13 @@ async def update_asset(
     except KeyError:
         raise HTTPException(409, f"{body.id} already exists. Pick another ID.")
     return {"id": body.id}
+
+
+@router.delete("/{asset_id}", status_code=204)
+async def delete_asset(
+    asset_id: str, s: Store = Depends(store), _=Depends(require_manager)
+):
+    try:
+        await s.delete_asset(asset_id)
+    except ValueError:
+        raise HTTPException(404, f"{asset_id} is not in the asset register.")

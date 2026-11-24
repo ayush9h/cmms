@@ -1,7 +1,7 @@
 "use client";
 
-import { buttonVariants } from "@/components/ui/button";
-import { Wrench } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { List, Save, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -140,6 +140,7 @@ export function BreakdownForm({ edit }: any) {
           href="/breakdowns"
           className={buttonVariants({ variant: "secondary" })}
         >
+          <List size={16} strokeWidth={1.8} aria-hidden="true" />
           Breakdown log
         </Link>
       </PageHead>
@@ -348,15 +349,19 @@ export function BreakdownForm({ edit }: any) {
                 href="/breakdowns"
                 className={buttonVariants({ variant: "secondary" })}
               >
+                <X size={16} strokeWidth={1.8} aria-hidden="true" />
                 Cancel
               </Link>
-              <button
+              <Button
                 type="submit"
-                className={buttonVariants()}
-                disabled={saving}
+                loading={saving}
+                loadingText="Saving…"
+                leadingIcon={
+                  <Save size={16} strokeWidth={1.8} aria-hidden="true" />
+                }
               >
-                {saving ? "Saving…" : edit ? "Save changes" : "Log breakdown"}
-              </button>
+                {edit ? "Save changes" : "Log breakdown"}
+              </Button>
             </FormFoot>
           </form>
         )}

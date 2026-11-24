@@ -1,6 +1,7 @@
 "use client";
 
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ArrowLeft, Plus, Save, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useReducer, useState } from "react";
@@ -96,6 +97,7 @@ function NotPermitted({ edit }: any) {
             breakdowns against any registered asset.
           </p>
           <Link href="/breakdowns/new" className={buttonVariants()}>
+            <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
             Log breakdown
           </Link>
         </ErrorState>
@@ -226,12 +228,14 @@ function AssetForm({ assetId }: any) {
                 onClick={() => setUpgrade(true)}
                 className={buttonVariants()}
               >
+                <Sparkles size={16} strokeWidth={1.8} aria-hidden="true" />
                 See what’s included
               </button>
               <Link
                 href="/assets"
                 className={buttonVariants({ variant: "secondary" })}
               >
+                <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
                 Back to register
               </Link>
             </div>
@@ -241,6 +245,7 @@ function AssetForm({ assetId }: any) {
           <ErrorState title={`${assetId} is not in the asset register`}>
             <p>It may have been renamed or removed.</p>
             <Link href="/assets" className={buttonVariants()}>
+              <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
               Back to register
             </Link>
           </ErrorState>
@@ -400,15 +405,19 @@ function AssetForm({ assetId }: any) {
                 href="/assets"
                 className={buttonVariants({ variant: "secondary" })}
               >
+                <X size={16} strokeWidth={1.8} aria-hidden="true" />
                 Cancel
               </Link>
-              <button
+              <Button
                 type="submit"
-                className={buttonVariants()}
-                disabled={saving}
+                loading={saving}
+                loadingText="Saving…"
+                leadingIcon={
+                  <Save size={16} strokeWidth={1.8} aria-hidden="true" />
+                }
               >
-                {saving ? "Saving…" : editing ? "Save changes" : "Create asset"}
-              </button>
+                {editing ? "Save changes" : "Create asset"}
+              </Button>
             </FormFoot>
           </form>
         )}

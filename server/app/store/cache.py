@@ -1,4 +1,5 @@
 import asyncio
+import datetime as dt
 
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
@@ -25,6 +26,8 @@ class Store:
         a["age"] = frames.age(a, end)
 
         self.assets, self.start, self.end = a, first.replace(day=1), end
+        # `assets` keeps soft-deleted rows for history; `active` is the live register
+        self.active = a[a["deleted_at"].isna()]
         self.breakdowns = b[frames.BREAKDOWN_COLS].reset_index(drop=True)
         self.rejections = r[frames.REJECTION_COLS].reset_index(drop=True)
         self.ppc_entries = p = frames.prepare_ppc(p, names)
@@ -38,7 +41,7 @@ class Store:
         return asset_id.upper() in set(self.assets["id"].str.upper())
 
     def asset(self, asset_id):
-        rows = self.assets[self.assets["id"] == asset_id]
+        rows = self.active[self.active["id"] == asset_id]
         return None if rows.empty else rows.iloc[0]
 
     async def insert(self, row):
@@ -55,7 +58,7 @@ class Store:
 
     async def add_asset(self, record: dict, limit: int | None = None):
         async with self.lock:
-            self._cap(self.assets, limit)
+            self._cap(self.active, limit)
             if self.has_asset(record["id"]):
                 raise KeyError(record["id"])
             sno = int(self.assets["sno"].max()) + 1 if len(self.assets) else 1
@@ -72,7 +75,7 @@ class Store:
                 raise KeyError(new_id)
             async with async_session_maker() as session:
                 row = await session.get(Asset, old_id)
-                if row is None:
+                if row is None or row.deleted_at is not None:
                     # not LookupError: KeyError subclasses it, and callers tell them apart
                     raise ValueError(old_id)
                 if new_id == old_id:
@@ -89,6 +92,17 @@ class Store:
                             .values(asset_id=new_id)
                         )
                     await session.delete(row)
+                await session.commit()
+            await self.refresh()
+
+    async def delete_asset(self, asset_id: str):
+        """Soft delete. Breakdowns, rejections and PPC keep pointing at the row."""
+        async with self.lock:
+            async with async_session_maker() as session:
+                row = await session.get(Asset, asset_id)
+                if row is None or row.deleted_at is not None:
+                    raise ValueError(asset_id)
+                row.deleted_at = dt.datetime.now(dt.UTC)
                 await session.commit()
             await self.refresh()
 

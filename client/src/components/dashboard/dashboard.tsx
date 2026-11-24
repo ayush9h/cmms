@@ -1,7 +1,7 @@
 "use client";
 
 import { buttonVariants } from "@/components/ui/button";
-import { Presentation } from "lucide-react";
+import { Presentation, RotateCw } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { ErrorState, ExportLink, FilterMenu, PageHead } from "@/components/ui";
@@ -144,6 +144,7 @@ export function Dashboard() {
               in the server folder, then retry.
             </p>
             <button type="button" className={buttonVariants()} onClick={retry}>
+              <RotateCw size={16} strokeWidth={1.8} aria-hidden="true" />
               Retry
             </button>
           </ErrorState>

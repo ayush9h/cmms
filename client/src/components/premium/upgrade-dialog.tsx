@@ -1,7 +1,7 @@
 "use client";
 
 import { buttonVariants } from "@/components/ui/button";
-import { Sparkles } from "lucide-react";
+import { Mail, Sparkles } from "lucide-react";
 import { SALES_EMAIL } from "@/lib/constants";
 import {
   Dialog,
@@ -78,6 +78,7 @@ export function UpgradeDialog({ open, onOpenChange }: any) {
             href={`mailto:${SALES_EMAIL}?subject=${subject}&body=${body}`}
             className={buttonVariants()}
           >
+            <Mail size={16} strokeWidth={1.8} aria-hidden="true" />
             Email us
           </a>
         </DialogFooter>

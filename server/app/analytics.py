@@ -26,6 +26,8 @@ def scope(df, f, skip=()):
 
 
 def assets_in(store: Store, f):
+    # shortcut: counts soft-deleted assets for their whole life, so one deleted
+    # with no history still adds hours to MTBF; track an active window if it matters
     return pick(pick(store.assets, "area", f.get("area")), "id", f.get("asset"))
 
 
@@ -210,7 +212,7 @@ def asset_page(store: Store, q=None, area=None, cls=None, page=1, size=25):
         minutes=("minutes", "sum"), events=("id", "size"), last=("date", "max")
     )
     rows = (
-        store.assets.join(stats, on="id")
+        store.active.join(stats, on="id")
         .fillna({"minutes": 0, "events": 0})
         .sort_values("id")
     )
@@ -234,7 +236,7 @@ def asset_page(store: Store, q=None, area=None, cls=None, page=1, size=25):
         }
         for r in chunk.itertuples()
     ]
-    return {"items": items, **meta, "all": len(store.assets)}
+    return {"items": items, **meta, "all": len(store.active)}
 
 
 def breakdown_rows(
@@ -307,7 +309,7 @@ def options(store: Store):
     return {
         "area": list(SHOPS),
         "cls": list(CLASSES),
-        "application": sorted(store.assets["application"].dropna().unique()),
+        "application": sorted(store.active["application"].dropna().unique()),
         "category": list(CATEGORIES),
         "month": sorted(bd["month"].unique()),
         "problem": bd["problem"][bd["problem"] != ""].value_counts().index.tolist(),
@@ -318,7 +320,7 @@ def options(store: Store):
                 "area": r.area,
                 "run_rate": None if pd.isna(r.run_rate) else r.run_rate,
             }
-            for r in store.assets.itertuples()
+            for r in store.active.itertuples()
         ],
         "defect": list(DEFECTS),
         "shift": list(SHIFTS),

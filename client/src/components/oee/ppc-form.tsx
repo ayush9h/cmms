@@ -1,10 +1,18 @@
 "use client";
 
-import { buttonVariants } from "@/components/ui/button";
-import { Check, ChevronLeft, ChevronRight, ClipboardList } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Gauge,
+  Save,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useReducer, useState } from "react";
 import { useAuth } from "@/auth/provider";
 import {
   Field,
@@ -18,7 +26,10 @@ import { SHIFTS } from "@/lib/constants";
 import { fmt, plural } from "@/lib/format";
 import { useJson } from "@/lib/hooks";
 
-const iso = (d) => d.toLocaleDateString("en-CA");
+// toLocaleDateString rebuilds its formatter on every call; the plan formats
+// up to 400 days at a time, so share one.
+const isoFmt = new Intl.DateTimeFormat("en-CA");
+const iso = (d) => isoFmt.format(d);
 const now = new Date();
 const MONTH: [string, string] = [
   iso(new Date(now.getFullYear(), now.getMonth(), 1)),
@@ -37,14 +48,14 @@ const BLANK = {
 };
 
 function dates(from, to) {
-  const out: any[] = [];
+  const out: string[] = [];
   if (!from || !to || from > to) return out;
-  for (
-    let d = new Date(`${from}T00:00`);
-    iso(d) <= to && out.length < 400;
-    d.setDate(d.getDate() + 1)
-  )
-    out.push(iso(d));
+  for (let d = new Date(`${from}T00:00`); out.length < 400;) {
+    const day = iso(d);
+    if (day > to) break;
+    out.push(day);
+    d.setDate(d.getDate() + 1);
+  }
   return out;
 }
 const weekday = (day) => new Date(`${day}T00:00`).getDay() % 6 !== 0;
@@ -58,6 +69,125 @@ const plan = (
       .filter(weekday)
       .map((d) => [d, [...shifts]]),
   );
+
+// The form fields, which shifts run on which days, and the save state change
+// together (a new range re-plans the days, a shift toggle edits every day),
+// so they are one reducer rather than six setters kept in step by hand.
+function reducer(s, a) {
+  switch (a.type) {
+    case "field":
+      return { ...s, form: { ...s.form, [a.key]: a.value } };
+    case "range": {
+      const form = { ...s.form, [a.key]: a.value };
+      return {
+        ...s,
+        form,
+        running: plan(form.date_from, form.date_to, s.shifts),
+      };
+    }
+    case "asset":
+      return {
+        ...s,
+        form: {
+          ...s.form,
+          asset_id: a.id,
+          ideal_rate: a.rate ? String(a.rate) : s.form.ideal_rate,
+        },
+      };
+    case "shift": {
+      const on = !s.shifts.includes(a.shift);
+      const running = dates(s.form.date_from, s.form.date_to)
+        .map((d) => {
+          const cur = s.running[d] ?? [];
+          const next = on
+            ? weekday(d) || cur.length
+              ? SHIFTS.filter((x) => x === a.shift || cur.includes(x))
+              : cur
+            : cur.filter((x) => x !== a.shift);
+          return [d, next];
+        })
+        .filter(([, v]) => v.length);
+      return {
+        ...s,
+        shifts: SHIFTS.filter((x) =>
+          x === a.shift ? on : s.shifts.includes(x),
+        ),
+        running: Object.fromEntries(running),
+      };
+    }
+    case "flip": {
+      const cur = s.running[a.day] ?? [];
+      const next = cur.includes(a.shift)
+        ? cur.filter((x) => x !== a.shift)
+        : SHIFTS.filter((x) => x === a.shift || cur.includes(x));
+      return { ...s, running: { ...s.running, [a.day]: next } };
+    }
+    case "flipDay":
+      return {
+        ...s,
+        running: {
+          ...s.running,
+          [a.day]: s.running[a.day]?.length
+            ? []
+            : [...(s.shifts.length ? s.shifts : SHIFTS)],
+        },
+      };
+    case "loaded": {
+      const { entry_id, running, ...rest } = a.found;
+      return {
+        ...s,
+        entryId: entry_id,
+        running,
+        shifts: SHIFTS.filter((x) =>
+          Object.values(running).some((d: any) => d.includes(x)),
+        ),
+        form: {
+          ...s.form,
+          ...Object.fromEntries(
+            Object.entries(rest).map(([k, v]) => [k, String(v)]),
+          ),
+        },
+      };
+    }
+    // nothing saved for this machine and period: a previously loaded entry's
+    // numbers go, so the new plan starts from the defaults
+    case "notFound":
+      return s.entryId
+        ? {
+            ...s,
+            entryId: null,
+            form: {
+              ...s.form,
+              ...BLANK,
+              ideal_rate: a.rate ? String(a.rate) : "",
+            },
+          }
+        : s;
+    case "unlinked":
+      return s.entryId ? { ...s, entryId: null } : s;
+    case "saving":
+      return { ...s, saving: true, error: null };
+    case "failed":
+      return { ...s, saving: false, error: a.error };
+    default:
+      return s;
+  }
+}
+
+const init = () => ({
+  form: {
+    date_from: MONTH[0],
+    date_to: MONTH[1],
+    asset_id: "",
+    ideal_rate: "",
+    ...BLANK,
+  },
+  shifts: SHIFTS,
+  running: plan(...MONTH, SHIFTS),
+  entryId: null,
+  saving: false,
+  error: null,
+});
 
 function Count({ label, hint, bind, step = 1, min = 0, max, required }: any) {
   return (
@@ -79,27 +209,21 @@ function Count({ label, hint, bind, step = 1, min = 0, max, required }: any) {
 const NAV =
   "grid place-items-center size-8 rounded-sm border border-line-strong text-ink-2 hover:bg-hover hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed";
 
-function Calendar({ from, to, running, shifts, onChange }: any) {
+// memo: typing in the time and rate fields re-renders the form, but none of
+// these props change, so the ~120 day and shift buttons are skipped.
+const Calendar = memo(function Calendar({ days, running, dispatch }: any) {
   const [page, setPage] = useState(0);
-  const days = dates(from, to);
+  const months = useMemo(
+    () => [...new Set<string>(days.map((d) => d.slice(0, 7)))],
+    [days],
+  );
   if (!days.length) return null;
   const today = iso(new Date());
-  const months = [...new Set(days.map((d) => d.slice(0, 7)))];
   const at = Math.min(page, months.length - 1);
   const month = months[at];
   const list = days.filter((d) => d.startsWith(month));
-  const flip = (day, s) => {
-    const cur = running[day] ?? [];
-    const next = cur.includes(s)
-      ? cur.filter((x) => x !== s)
-      : SHIFTS.filter((x) => x === s || cur.includes(x));
-    onChange({ ...running, [day]: next });
-  };
-  const flipDay = (day) =>
-    onChange({
-      ...running,
-      [day]: running[day]?.length ? [] : [...(shifts.length ? shifts : SHIFTS)],
-    });
+  const flip = (day, shift) => dispatch({ type: "flip", day, shift });
+  const flipDay = (day) => dispatch({ type: "flipDay", day });
 
   const lead = (new Date(`${list[0]}T00:00`).getDay() + 6) % 7;
   const tail = (7 - ((lead + list.length) % 7)) % 7;
@@ -234,108 +358,43 @@ function Calendar({ from, to, running, shifts, onChange }: any) {
       </p>
     </div>
   );
-}
+});
 
 export function PpcForm() {
   const router = useRouter();
   const { user } = useAuth();
   const options = useJson("/api/options");
-  const [form, setForm] = useState(() => ({
-    date_from: MONTH[0],
-    date_to: MONTH[1],
-    asset_id: "",
-    ideal_rate: "",
-    ...BLANK,
-  }));
-  const [shifts, setShifts] = useState(SHIFTS);
-  const [running, setRunning] = useState(() => plan(...MONTH, SHIFTS));
-  const [entryId, setEntryId] = useState<any>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<any>(null);
-  const set = (key) => (v) => setForm((f) => ({ ...f, [key]: v }));
+  const [{ form, shifts, running, entryId, saving, error }, dispatch] =
+    useReducer(reducer, null, init);
   const bind = (key) => ({
     name: key,
     value: form[key],
-    onChange: (e) => set(key)(e.target.value),
+    onChange: (e) => dispatch({ type: "field", key, value: e.target.value }),
   });
   const rateOf = (id) => options.data?.asset.find((a) => a.id === id)?.run_rate;
 
   useEffect(() => {
     const { asset_id, date_from, date_to } = form;
     if (!asset_id || !date_from || !date_to || date_from > date_to)
-      return setEntryId(null);
+      return dispatch({ type: "unlinked" });
     const ctl = new AbortController();
     getJson(`/api/ppc/find?${query({ asset_id, date_from, date_to })}`, {
       signal: ctl.signal,
     })
-      .then((found) => {
-        if (!found) {
-          setEntryId((cur) => {
-            if (cur)
-              setForm((f) => ({
-                ...f,
-                ...BLANK,
-                ideal_rate: rateOf(asset_id) ? String(rateOf(asset_id)) : "",
-              }));
-            return null;
-          });
-          return;
-        }
-        const {
-          entry_id,
-          running: saved,
-          ...rest
-        } = found as {
-          entry_id: any;
-          running: Record<string, string[]>;
-          [k: string]: any;
-        };
-        setEntryId(entry_id);
-        setRunning(saved);
-        setShifts(
-          SHIFTS.filter((s) => Object.values(saved).some((d) => d.includes(s))),
-        );
-        setForm((f) => ({
-          ...f,
-          ...Object.fromEntries(
-            Object.entries(rest).map(([k, v]) => [k, String(v)]),
-          ),
-        }));
-      })
+      .then((found) =>
+        dispatch(
+          found
+            ? { type: "loaded", found }
+            : { type: "notFound", rate: rateOf(asset_id) },
+        ),
+      )
       .catch(() => {});
     return () => ctl.abort();
   }, [form.asset_id, form.date_from, form.date_to]);
 
-  const setRange = (key) => (e) => {
-    const next = { ...form, [key]: e.target.value };
-    setForm(next);
-    setRunning(plan(next.date_from, next.date_to, shifts));
-  };
-  const pickAsset = (id) =>
-    setForm((f) => ({
-      ...f,
-      asset_id: id,
-      ideal_rate: rateOf(id) ? String(rateOf(id)) : f.ideal_rate,
-    }));
-  const toggleShift = (s) => {
-    const on = !shifts.includes(s);
-    setShifts(SHIFTS.filter((x) => (x === s ? on : shifts.includes(x))));
-    setRunning((r) =>
-      Object.fromEntries(
-        dates(form.date_from, form.date_to)
-          .map((d) => {
-            const cur = r[d] ?? [];
-            const next = on
-              ? weekday(d) || cur.length
-                ? SHIFTS.filter((x) => x === s || cur.includes(x))
-                : cur
-              : cur.filter((x) => x !== s);
-            return [d, next];
-          })
-          .filter(([, v]) => v.length),
-      ),
-    );
-  };
+  const setRange = (key) => (e) =>
+    dispatch({ type: "range", key, value: e.target.value });
+  const pickAsset = (id) => dispatch({ type: "asset", id, rate: rateOf(id) });
 
   const n = Object.fromEntries(
     Object.entries(form).map(([k, v]) => [k, toNum(v)]),
@@ -345,11 +404,20 @@ export function PpcForm() {
     Math.round(n.shift_hours * 60) -
     n.short_breaks * n.short_break_minutes -
     n.meal_breaks * n.meal_break_minutes;
-  const inRange = Object.entries(running).filter(
-    ([d, v]) => d >= form.date_from && d <= form.date_to && v.length,
+  // both walk the whole plan; keystrokes in the number fields change neither
+  const days = useMemo(
+    () => dates(form.date_from, form.date_to),
+    [form.date_from, form.date_to],
+  );
+  const inRange = useMemo(
+    () =>
+      Object.entries(running as Record<string, string[]>).filter(
+        ([d, v]) => d >= form.date_from && d <= form.date_to && v.length,
+      ),
+    [running, form.date_from, form.date_to],
   );
   const slots = inRange.reduce((sum, [, v]) => sum + v.length, 0);
-  const badRange = !dates(form.date_from, form.date_to).length;
+  const badRange = !days.length;
   const projected =
     perShift > 0 ? Math.round(perShift * slots * n.ideal_rate) : 0;
   const even =
@@ -358,14 +426,14 @@ export function PpcForm() {
 
   async function submit(e) {
     e.preventDefault();
-    if (!form.asset_id) return setError("Choose the machine.");
-    if (badRange) return setError("“From” must be on or before “To”.");
-    if (!slots) return setError("Tick at least one shift the machine ran.");
-    if (perShift < 1) return setError("Breaks can't take up the whole shift.");
+    const fail = (error) => dispatch({ type: "failed", error });
+    if (!form.asset_id) return fail("Choose the machine.");
+    if (badRange) return fail("“From” must be on or before “To”.");
+    if (!slots) return fail("Tick at least one shift the machine ran.");
+    if (perShift < 1) return fail("Breaks can't take up the whole shift.");
     if (n.ideal_rate <= 0)
-      return setError("Enter the ideal run rate in pieces per minute.");
-    setSaving(true);
-    setError(null);
+      return fail("Enter the ideal run rate in pieces per minute.");
+    dispatch({ type: "saving" });
     try {
       const { date_from, date_to, asset_id, ...numbers } = form;
       const body = {
@@ -386,8 +454,7 @@ export function PpcForm() {
         `/oee?logged=${encodeURIComponent(`${res.asset_id}|${res.date}`)}`,
       );
     } catch (err: any) {
-      setError(err.message);
-      setSaving(false);
+      fail(err.message);
     }
   }
 
@@ -400,6 +467,7 @@ export function PpcForm() {
         tone="pr"
       >
         <Link href="/oee" className={buttonVariants({ variant: "secondary" })}>
+          <Gauge size={16} strokeWidth={1.8} aria-hidden="true" />
           OEE overview
         </Link>
       </PageHead>
@@ -515,7 +583,7 @@ export function PpcForm() {
                         <input
                           type="checkbox"
                           checked={on}
-                          onChange={() => toggleShift(s)}
+                          onChange={() => dispatch({ type: "shift", shift: s })}
                           className="sr-only"
                         />
                         <span
@@ -540,13 +608,7 @@ export function PpcForm() {
                     {plural(inRange.length, "day")}
                   </p>
                 </div>
-                <Calendar
-                  from={form.date_from}
-                  to={form.date_to}
-                  running={running}
-                  shifts={shifts}
-                  onChange={setRunning}
-                />
+                <Calendar days={days} running={running} dispatch={dispatch} />
               </FormSection>
 
               <FormSection
@@ -660,15 +722,19 @@ export function PpcForm() {
                   href="/oee"
                   className={buttonVariants({ variant: "secondary" })}
                 >
+                  <X size={16} strokeWidth={1.8} aria-hidden="true" />
                   Cancel
                 </Link>
-                <button
+                <Button
                   type="submit"
-                  className={buttonVariants()}
-                  disabled={saving}
+                  loading={saving}
+                  loadingText="Saving…"
+                  leadingIcon={
+                    <Save size={16} strokeWidth={1.8} aria-hidden="true" />
+                  }
                 >
-                  {saving ? "Saving…" : entryId ? "Update entry" : "Save entry"}
-                </button>
+                  {entryId ? "Update entry" : "Save entry"}
+                </Button>
               </FormFoot>
             </form>
           </>

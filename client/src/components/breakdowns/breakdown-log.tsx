@@ -2,14 +2,25 @@
 
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { ChevronDown, Pencil } from "lucide-react";
-import { FileSpreadsheet, Wrench } from "lucide-react";
+import {
+  ChevronDown,
+  FileSpreadsheet,
+  Pencil,
+  Plus,
+  RotateCw,
+  Wrench,
+} from "lucide-react";
 import Link from "next/link";
 import { Fragment, useRef, useState } from "react";
 import { PHASES } from "@/lib/constants";
 import { fmt, plural } from "@/lib/format";
 import { query } from "@/lib/api";
-import { useDebounced, useJson } from "@/lib/hooks";
+import {
+  narrowMachines,
+  useDebounced,
+  useJson,
+  useListState,
+} from "@/lib/hooks";
 import {
   Card,
   ErrorState,
@@ -55,20 +66,21 @@ const PRESETS = [
   },
   { value: "custom", label: "Custom range", range: null },
 ];
+// `date` is the preset; `from`/`to` only matter for a custom range
+const BLANK = {
+  date: "",
+  from: "",
+  to: "",
+  asset: [] as string[],
+  area: [] as string[],
+  category: [] as string[],
+};
 
 export function BreakdownLog({ logged }: any) {
   const panel = useRef<any>(null);
-  const [nonce, setNonce] = useState(0);
-  const [q, setQ] = useState("");
-  const [area, setArea] = useState<any[]>([]);
-  const [category, setCategory] = useState<any[]>([]);
-  const [asset, setAsset] = useState<any[]>([]);
-  const [preset, setPreset] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [page, setPage] = useState(1);
+  const [{ nonce, q, filters, page, size }, dispatch] = useListState(BLANK);
+  const { date: preset, from, to, asset, area, category } = filters;
   const [open, setOpen] = useState<any>(null);
-  const [size, setSize] = useState(25);
   const search = useDebounced(q.trim());
   const options = useJson("/api/options");
   const chosen = PRESETS.find((p) => p.value === preset);
@@ -121,7 +133,7 @@ export function BreakdownLog({ logged }: any) {
                   type="date"
                   value={from}
                   max={to || undefined}
-                  onChange={(e) => change(setFrom)(e.target.value)}
+                  onChange={(e) => setDates({ from: e.target.value })}
                 />
               </label>
               <label className="relative">
@@ -131,7 +143,7 @@ export function BreakdownLog({ logged }: any) {
                   type="date"
                   value={to}
                   min={from || undefined}
-                  onChange={(e) => change(setTo)(e.target.value)}
+                  onChange={(e) => setDates({ to: e.target.value })}
                 />
               </label>
             </div>
@@ -166,48 +178,30 @@ export function BreakdownLog({ logged }: any) {
       options: ready && list(options.data.category),
     },
   ];
-  const setters = {
-    date: setPreset,
-    asset: setAsset,
-    area: setArea,
-    category: setCategory,
-  };
-  const onFilter = (key, value) => {
-    if (key === "date" && value !== "custom") {
-      setFrom("");
-      setTo("");
-    }
-    if (key === "area" && value.length)
-      setAsset((ids) =>
-        ids.filter((id) =>
-          value.includes(options.data?.asset.find((a) => a.id === id)?.area),
-        ),
-      );
-    change(setters[key])(value);
-  };
-  const clearFilters = () => {
-    setArea([]);
-    setCategory([]);
-    setAsset([]);
-    setPreset("");
-    setFrom("");
-    setTo("");
-    setPage(1);
-  };
+  const setDates = (patch) => dispatch({ type: "filter", patch });
+  const onFilter = (key, value) =>
+    dispatch({
+      type: "filter",
+      patch:
+        key === "date"
+          ? // leaving "custom" drops the typed range with it
+            value === "custom"
+            ? { date: value }
+            : { date: value, from: "", to: "" }
+          : key === "area"
+            ? {
+                area: value,
+                asset: narrowMachines(asset, value, options.data?.asset ?? []),
+              }
+            : { [key]: value },
+    });
   const [loggedId, loggedDate, loggedStart] = logged?.split("|") ?? [];
 
-  const change = (setter) => (value) => {
-    setter(value);
-    setPage(1);
-  };
   const goTo = (n) => {
-    setPage(n);
+    dispatch({ type: "page", value: n });
     panel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  const reset = () => {
-    setQ("");
-    clearFilters();
-  };
+  const reset = () => dispatch({ type: "reset" });
 
   return (
     <>
@@ -224,6 +218,7 @@ export function BreakdownLog({ logged }: any) {
             Icon={FileSpreadsheet}
           />
           <Link href="/breakdowns/new" className={buttonVariants()}>
+            <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
             Log breakdown
           </Link>
         </div>
@@ -254,8 +249,9 @@ export function BreakdownLog({ logged }: any) {
             <button
               type="button"
               className={buttonVariants()}
-              onClick={() => setNonce((n) => n + 1)}
+              onClick={() => dispatch({ type: "retry" })}
             >
+              <RotateCw size={16} strokeWidth={1.8} aria-hidden="true" />
               Retry
             </button>
           </ErrorState>
@@ -269,7 +265,7 @@ export function BreakdownLog({ logged }: any) {
             <FilterBar
               label="Filter breakdowns"
               q={q}
-              onQ={change(setQ)}
+              onQ={(value) => dispatch({ type: "q", value })}
               placeholder="Search asset, problem, action, person"
               count={
                 data &&
@@ -280,9 +276,9 @@ export function BreakdownLog({ logged }: any) {
             >
               <FilterMenu
                 fields={fields}
-                value={{ date: preset, asset, area, category }}
+                value={filters}
                 onChange={onFilter}
-                onClear={clearFilters}
+                onClear={() => dispatch({ type: "clear" })}
               />
             </FilterBar>
             {!data ? (
@@ -539,7 +535,7 @@ export function BreakdownLog({ logged }: any) {
                   size={data.page_size}
                   noun="breakdowns"
                   onPage={goTo}
-                  onSize={change(setSize)}
+                  onSize={(value) => dispatch({ type: "size", value })}
                 />
               </>
             ) : (

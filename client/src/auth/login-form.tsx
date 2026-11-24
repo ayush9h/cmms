@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, LogIn } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type SubmitEvent } from "react";
@@ -161,6 +161,9 @@ export function LoginForm() {
               loading={busy}
               disabled={loading || busy}
               loadingText="Logging in..."
+              leadingIcon={
+                <LogIn size={16} strokeWidth={1.8} aria-hidden="true" />
+              }
               className="mt-1 w-full"
             >
               Log in

@@ -1,5 +1,50 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { getJson } from "./api";
+
+// Search, filters and paging for the list pages. Anything that narrows the
+// result set sends you back to page 1, so that rule lives here once.
+function listReducer(s: any, a: any) {
+  switch (a.type) {
+    case "q":
+      return { ...s, q: a.value, page: 1 };
+    // `patch` may touch several keys at once (e.g. a shop narrows the machines)
+    case "filter":
+      return { ...s, filters: { ...s.filters, ...a.patch }, page: 1 };
+    case "clear":
+      return { ...s, filters: s.blank, page: 1 };
+    case "reset":
+      return { ...s, q: "", filters: s.blank, page: 1 };
+    case "size":
+      return { ...s, size: a.value, page: 1 };
+    case "page":
+      return { ...s, page: a.value };
+    case "retry":
+      return { ...s, nonce: s.nonce + 1 };
+    default:
+      return s;
+  }
+}
+
+export function useListState(blank: Record<string, any>) {
+  return useReducer(listReducer, blank, (b) => ({
+    blank: b,
+    filters: b,
+    q: "",
+    page: 1,
+    size: 25,
+    nonce: 0,
+  }));
+}
+
+// Keeps machine ids whose shop is still selected, when the shop filter changes.
+export const narrowMachines = (
+  ids: string[],
+  areas: string[],
+  assets: any[],
+) =>
+  areas.length
+    ? ids.filter((id) => areas.includes(assets.find((a) => a.id === id)?.area))
+    : ids;
 
 type Json = { data: any; error: any; busy: boolean };
 

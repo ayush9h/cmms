@@ -1,13 +1,22 @@
 "use client";
 
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Pencil, Plus, RotateCw, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useReducer, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useAuth } from "@/auth/provider";
 import { UpgradeDialog } from "@/components/premium/upgrade-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { fmt, plural } from "@/lib/format";
-import { query } from "@/lib/api";
-import { useDebounced, useJson } from "@/lib/hooks";
+import { getJson, query } from "@/lib/api";
+import { useDebounced, useJson, useListState } from "@/lib/hooks";
 import {
   Card,
   ErrorState,
@@ -19,45 +28,16 @@ import {
 
 const list = (values = []) => values.map((v) => ({ value: v, label: v }));
 
-const INITIAL = {
-  nonce: 0,
-  q: "",
-  area: [] as string[],
-  cls: [] as string[],
-  page: 1,
-  size: 25,
-};
-
-// anything that narrows the result set sends you back to page 1
-function reducer(state: typeof INITIAL, action: any): typeof INITIAL {
-  switch (action.type) {
-    case "q":
-      return { ...state, q: action.value, page: 1 };
-    case "filter":
-      return { ...state, [action.key]: action.value, page: 1 };
-    case "size":
-      return { ...state, size: action.value, page: 1 };
-    case "clearFilters":
-      return { ...state, area: [], cls: [], page: 1 };
-    case "reset":
-      return { ...state, q: "", area: [], cls: [], page: 1 };
-    case "page":
-      return { ...state, page: action.value };
-    case "retry":
-      return { ...state, nonce: state.nonce + 1 };
-    default:
-      return state;
-  }
-}
+const BLANK = { area: [] as string[], cls: [] as string[] };
 
 export function AssetRegister({ created, updated }: any) {
   const { isManager } = useAuth();
   const panel = useRef<any>(null);
   const [upgrade, setUpgrade] = useState(false);
-  const [{ nonce, q, area, cls, page, size }, dispatch] = useReducer(
-    reducer,
-    INITIAL,
-  );
+  const [doomed, setDoomed] = useState<any>(null);
+  const [removed, setRemoved] = useState<string | null>(null);
+  const [{ nonce, q, filters, page, size }, dispatch] = useListState(BLANK);
+  const { area, cls } = filters;
   const search = useDebounced(q.trim());
   const options = useJson("/api/options");
   const { data, error, busy } = useJson(
@@ -87,6 +67,20 @@ export function AssetRegister({ created, updated }: any) {
     },
   ];
 
+  async function remove() {
+    setDoomed((d) => ({ ...d, busy: true, error: null }));
+    try {
+      await getJson(`/api/assets/${encodeURIComponent(doomed.asset.id)}`, {
+        method: "DELETE",
+      });
+      setRemoved(doomed.asset.id);
+      setDoomed(null);
+      dispatch({ type: "retry" });
+    } catch (err: any) {
+      setDoomed((d) => ({ ...d, busy: false, error: err.message }));
+    }
+  }
+
   const goTo = (n: any) => {
     dispatch({ type: "page", value: n });
     panel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -111,10 +105,12 @@ export function AssetRegister({ created, updated }: any) {
               onClick={() => setUpgrade(true)}
               className={buttonVariants({ variant: "secondary" })}
             >
+              <Sparkles size={16} strokeWidth={1.8} aria-hidden="true" />
               Asset limit reached
             </button>
           ) : (
             <Link href="/assets/new" className={buttonVariants()}>
+              <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
               New asset
             </Link>
           ))}
@@ -140,7 +136,18 @@ export function AssetRegister({ created, updated }: any) {
             to add more.
           </p>
         )}
-        {flagged && (
+        {removed && (
+          <p
+            className={
+              "mb-4 px-3.5 py-2.5 rounded-sm border border-ok-line bg-ok-bg text-ok-ink"
+            }
+            role="status"
+          >
+            <b>{removed}</b> was deleted. Its breakdown and production history
+            stays in the logs and dashboards.
+          </p>
+        )}
+        {flagged && !removed && (
           <p
             className={
               "mb-4 px-3.5 py-2.5 rounded-sm border border-ok-line bg-ok-bg text-ok-ink"
@@ -161,6 +168,7 @@ export function AssetRegister({ created, updated }: any) {
               className={buttonVariants()}
               onClick={() => dispatch({ type: "retry" })}
             >
+              <RotateCw size={16} strokeWidth={1.8} aria-hidden="true" />
               Retry
             </button>
           </ErrorState>
@@ -185,11 +193,11 @@ export function AssetRegister({ created, updated }: any) {
             >
               <FilterMenu
                 fields={fields}
-                value={{ area, cls }}
+                value={filters}
                 onChange={(key: any, value: any) =>
-                  dispatch({ type: "filter", key, value })
+                  dispatch({ type: "filter", patch: { [key]: value } })
                 }
-                onClear={() => dispatch({ type: "clearFilters" })}
+                onClear={() => dispatch({ type: "clear" })}
               />
             </FilterBar>
             {!data ? (
@@ -281,17 +289,38 @@ export function AssetRegister({ created, updated }: any) {
                             {fmt.day(a.last_bd)}
                           </td>
                           {isManager && (
-                            <td className="whitespace-nowrap">
+                            <td className="whitespace-nowrap text-right">
                               <Link
                                 href={`/assets/${encodeURIComponent(a.id)}/edit`}
-                                className={buttonVariants({
-                                  variant: "link",
-                                  size: "inline",
-                                })}
+                                className="inline-grid place-items-center size-7 -mt-[3px] rounded-sm text-muted hover:bg-brand-soft hover:text-accent"
                                 aria-label={`Edit ${a.id}`}
+                                title="Edit"
                               >
-                                Edit
+                                <Pencil
+                                  size={14}
+                                  strokeWidth={1.8}
+                                  aria-hidden="true"
+                                />
                               </Link>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDoomed({
+                                    asset: a,
+                                    busy: false,
+                                    error: null,
+                                  })
+                                }
+                                className="inline-grid place-items-center size-7 -mt-[3px] rounded-sm text-muted hover:bg-danger-bg hover:text-crit"
+                                aria-label={`Delete ${a.id}`}
+                                title="Delete"
+                              >
+                                <Trash2
+                                  size={14}
+                                  strokeWidth={1.8}
+                                  aria-hidden="true"
+                                />
+                              </button>
                             </td>
                           )}
                         </tr>
@@ -330,6 +359,54 @@ export function AssetRegister({ created, updated }: any) {
         )}
       </main>
       <UpgradeDialog open={upgrade} onOpenChange={setUpgrade} />
+      <Dialog
+        open={Boolean(doomed)}
+        onOpenChange={(open) => !open && !doomed?.busy && setDoomed(null)}
+      >
+        {doomed && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete {doomed.asset.id}?</DialogTitle>
+              <DialogDescription>
+                {doomed.asset.name} leaves the register and can no longer be
+                picked for new breakdowns, rejections or PPC entries.{" "}
+                {doomed.asset.events
+                  ? `Its ${plural(doomed.asset.events, "logged breakdown")} and other history stay in the logs and dashboards.`
+                  : "Nothing logged against it is lost."}
+              </DialogDescription>
+            </DialogHeader>
+            {doomed.error && (
+              <p
+                className="mt-4 px-3.5 py-2.5 rounded-sm border border-danger-line bg-danger-bg text-danger-ink text-sm"
+                role="alert"
+              >
+                {doomed.error}
+              </p>
+            )}
+            <DialogFooter>
+              <button
+                type="button"
+                onClick={() => setDoomed(null)}
+                disabled={doomed.busy}
+                className={buttonVariants({ variant: "secondary" })}
+              >
+                Cancel
+              </button>
+              <Button
+                onClick={remove}
+                loading={doomed.busy}
+                loadingText="Deleting…"
+                leadingIcon={
+                  <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />
+                }
+                className="bg-none bg-crit border-crit hover:brightness-110"
+              >
+                Delete asset
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
     </>
   );
 }

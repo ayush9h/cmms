@@ -1,9 +1,9 @@
 "use client";
 
 import { buttonVariants } from "@/components/ui/button";
-import { Factory, FileSpreadsheet, Pencil } from "lucide-react";
+import { Factory, FileSpreadsheet, Pencil, Plus, RotateCw } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
   Card,
   ErrorState,
@@ -15,7 +15,12 @@ import {
 } from "@/components/ui";
 import { fmt, plural } from "@/lib/format";
 import { query } from "@/lib/api";
-import { useDebounced, useJson } from "@/lib/hooks";
+import {
+  narrowMachines,
+  useDebounced,
+  useJson,
+  useListState,
+} from "@/lib/hooks";
 
 const list = (values = []) => values.map((v) => ({ value: v, label: v }));
 const BLANK = {
@@ -27,18 +32,16 @@ const BLANK = {
 
 export function RejectionLog({ logged }: any) {
   const panelRef = useRef<any>(null);
-  const [nonce, setNonce] = useState(0);
-  const [q, setQ] = useState("");
-  const [f, setF] = useState(BLANK);
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(25);
+  const [{ nonce, q, filters: f, page, size }, dispatch] = useListState(BLANK);
   const search = useDebounced(q.trim());
   const options = useJson("/api/options");
   const { data, error, busy } = useJson(
     `/api/rejections?${query({ q: search, ...f, page, page_size: size })}`,
     nonce,
   );
-  const filtered = Boolean(search || Object.values(f).some((v) => v.length));
+  const filtered = Boolean(
+    search || Object.values(f).some((v: any) => v.length),
+  );
   const ready = Boolean(options.data);
   const machines = (options.data?.asset ?? []).filter(
     (a) => !f.area.length || f.area.includes(a.area),
@@ -77,24 +80,20 @@ export function RejectionLog({ logged }: any) {
   ];
   const [loggedId, loggedDate, loggedPart] = logged?.split("|") ?? [];
 
-  const onFilter = (key, value) => {
-    setF((cur) => {
-      const next = { ...cur, [key]: value };
-      if (key === "area" && value.length)
-        next.asset = cur.asset.filter((id) =>
-          value.includes(options.data?.asset.find((a) => a.id === id)?.area),
-        );
-      return next;
+  const onFilter = (key, value) =>
+    dispatch({
+      type: "filter",
+      patch:
+        key === "area"
+          ? {
+              area: value,
+              asset: narrowMachines(f.asset, value, options.data?.asset ?? []),
+            }
+          : { [key]: value },
     });
-    setPage(1);
-  };
-  const reset = () => {
-    setQ("");
-    setF(BLANK);
-    setPage(1);
-  };
+  const reset = () => dispatch({ type: "reset" });
   const goTo = (n) => {
-    setPage(n);
+    dispatch({ type: "page", value: n });
     panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -115,6 +114,7 @@ export function RejectionLog({ logged }: any) {
             Icon={FileSpreadsheet}
           />
           <Link href="/rejections/new" className={buttonVariants()}>
+            <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
             Log entry
           </Link>
         </div>
@@ -145,8 +145,9 @@ export function RejectionLog({ logged }: any) {
             <button
               type="button"
               className={buttonVariants()}
-              onClick={() => setNonce((n) => n + 1)}
+              onClick={() => dispatch({ type: "retry" })}
             >
+              <RotateCw size={16} strokeWidth={1.8} aria-hidden="true" />
               Retry
             </button>
           </ErrorState>
@@ -160,10 +161,7 @@ export function RejectionLog({ logged }: any) {
             <FilterBar
               label="Filter rejections"
               q={q}
-              onQ={(v) => {
-                setQ(v);
-                setPage(1);
-              }}
+              onQ={(value) => dispatch({ type: "q", value })}
               placeholder="Search part, machine, defect, person"
               count={
                 data &&
@@ -176,10 +174,7 @@ export function RejectionLog({ logged }: any) {
                 fields={fields}
                 value={f}
                 onChange={onFilter}
-                onClear={() => {
-                  setF(BLANK);
-                  setPage(1);
-                }}
+                onClear={() => dispatch({ type: "clear" })}
               />
             </FilterBar>
             {!data ? (
@@ -327,10 +322,7 @@ export function RejectionLog({ logged }: any) {
                   size={data.page_size}
                   noun="entries"
                   onPage={goTo}
-                  onSize={(n) => {
-                    setSize(n);
-                    setPage(1);
-                  }}
+                  onSize={(value) => dispatch({ type: "size", value })}
                 />
               </>
             ) : data.all ? (
@@ -359,6 +351,7 @@ export function RejectionLog({ logged }: any) {
                   rejection by machine, shift and cause.
                 </p>
                 <Link href="/rejections/new" className={buttonVariants()}>
+                  <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
                   Log entry
                 </Link>
               </div>

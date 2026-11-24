@@ -1,6 +1,7 @@
 "use client";
 
 import { buttonVariants } from "@/components/ui/button";
+import { Plus, RotateCw } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
@@ -180,6 +181,7 @@ export function Oee({ logged }: any) {
             align="right"
           />
           <Link href="/oee/ppc" className={buttonVariants()}>
+            <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
             PPC entry
           </Link>
         </div>
@@ -210,6 +212,7 @@ export function Oee({ logged }: any) {
           <ErrorState title="Can’t load OEE">
             <p>{error.message}</p>
             <button type="button" className={buttonVariants()} onClick={retry}>
+              <RotateCw size={16} strokeWidth={1.8} aria-hidden="true" />
               Retry
             </button>
           </ErrorState>

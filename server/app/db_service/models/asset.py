@@ -1,5 +1,6 @@
 import datetime as dt
 
+from sqlalchemy import DateTime
 from sqlmodel import Field, SQLModel
 
 
@@ -15,3 +16,7 @@ class Asset(SQLModel, table=True):
     application: str = Field(max_length=60)
     cls: str = Field(max_length=40)
     run_rate: float | None = None
+    # soft delete: the row stays so its history keeps its machine
+    deleted_at: dt.datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )

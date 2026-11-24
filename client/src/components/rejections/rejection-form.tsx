@@ -1,7 +1,7 @@
 "use client";
 
-import { buttonVariants } from "@/components/ui/button";
-import { Factory } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Factory, List, Save, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -135,6 +135,7 @@ export function RejectionForm({ edit }: any) {
           href="/rejections"
           className={buttonVariants({ variant: "secondary" })}
         >
+          <List size={16} strokeWidth={1.8} aria-hidden="true" />
           Production log
         </Link>
       </PageHead>
@@ -367,15 +368,19 @@ export function RejectionForm({ edit }: any) {
                 href="/rejections"
                 className={buttonVariants({ variant: "secondary" })}
               >
+                <X size={16} strokeWidth={1.8} aria-hidden="true" />
                 Cancel
               </Link>
-              <button
+              <Button
                 type="submit"
-                className={buttonVariants()}
-                disabled={saving}
+                loading={saving}
+                loadingText="Saving…"
+                leadingIcon={
+                  <Save size={16} strokeWidth={1.8} aria-hidden="true" />
+                }
               >
-                {saving ? "Saving…" : edit ? "Save changes" : "Save entry"}
-              </button>
+                {edit ? "Save changes" : "Save entry"}
+              </Button>
             </FormFoot>
           </form>
         )}
