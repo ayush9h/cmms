@@ -55,6 +55,39 @@ def mtbf_hours(store: Store, f, minutes, events):
     )
 
 
+def ratio(num, den, scale=100, digits=1):
+    return round(float(num) / den * scale, digits) if den else None
+
+
+def maint_figures(pm, bd, ppc, today):
+    """The planned-work, cost and spares KPIs from frames already scoped to the filter."""
+    due = pm[pm["due"] <= today]
+    closed = due[due["done"].notna()]
+    done = pm[pm["done"].notna()]
+    planned_h = float(done["actual_hours"].sum())
+    repair_h = float(bd["minutes"].sum()) / 60
+    needed = bd[bd["parts_needed"].astype(bool)]  # empty frames load as object dtype
+    return {
+        "pm_pct": ratio((closed["done"] <= closed["due"]).sum(), len(due)),
+        "sc_pct": ratio(len(closed), len(due)),
+        "pmr_pct": ratio(planned_h, planned_h + repair_h),
+        "backlog_h": round(float(due[due["done"].isna()]["est_hours"].sum()), 1),
+        "cost_unit": ratio(
+            bd["cost"].sum() + done["cost"].sum(), ppc["total_pieces"].sum(), 1, 2
+        ),
+        "spa_pct": ratio((needed["spares"] == 0).sum(), len(needed)),
+    }
+
+
+def maint(store: Store, f):
+    return maint_figures(
+        scope(store.pm, f, ("category",)),
+        scope(store.breakdowns, f),
+        scope(store.ppc, f, ("category",)),
+        pd.Timestamp.today().normalize(),
+    )
+
+
 def dashboard(store: Store, f):
     bd = store.breakdowns
     df = scope(bd, f)
@@ -79,6 +112,7 @@ def dashboard(store: Store, f):
             "assets_hit": int(df["id"].nunique()),
             "assets_total": len(assets_in(store, f)),
             "phases": {k: int(df[k].sum()) for k in PHASES},
+            "maint": maint(store, f),
         },
         "monthly": [
             {
@@ -89,6 +123,7 @@ def dashboard(store: Store, f):
                 "mtbf_h": mtbf_hours(
                     store, {**f, "month": m}, r.minutes, int(r.events)
                 ),
+                **maint(store, {**f, "month": m}),
             }
             for m, r in by_month.iterrows()
         ],
@@ -293,8 +328,41 @@ def breakdown_item(r):
         "stop": r.stop,
         "minutes": int(r.minutes),
         **{k: int(getattr(r, k)) for k in PHASES},
+        "cost": float(r.cost),
+        "parts_needed": bool(r.parts_needed),
         "description": r.remarks,
         "action": r.action,
+        "entered_by": r.entered_by,
+    }
+
+
+def pm_page(store: Store, q=None, area=None, asset=None, open_=True, page=1, size=25):
+    df = pick(pick(store.pm, "area", area), "id", asset)
+    df = df[df["done"].isna()] if open_ else df[df["done"].notna()]
+    df = search(df, q, ["id", "name", "title", "entered_by"])
+    df = df.sort_values("due", ascending=open_, kind="stable")
+    chunk, meta = paginate(df, page, size)
+    return {
+        "items": [pm_item(r) for r in chunk.itertuples()],
+        **meta,
+        "all": len(store.pm),
+    }
+
+
+def pm_item(r):
+    day = lambda d: d.strftime("%Y-%m-%d") if pd.notna(d) else None  # noqa: E731
+    return {
+        "entry_id": int(r.entry_id),
+        "id": r.id,
+        "name": r.name,
+        "area": r.area,
+        "title": r.title,
+        "due": day(r.due),
+        "every_days": None if pd.isna(r.every_days) else int(r.every_days),
+        "est_hours": float(r.est_hours),
+        "done": day(r.done),
+        "actual_hours": None if pd.isna(r.actual_hours) else float(r.actual_hours),
+        "cost": float(r.cost),
         "entered_by": r.entered_by,
     }
 

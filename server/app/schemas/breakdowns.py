@@ -19,6 +19,8 @@ class BreakdownIn(Strict):
     wrench: int = Field(ge=0, le=1440)
     description: str = Field(min_length=5, max_length=500)
     action: str = Field(min_length=3, max_length=500)
+    cost: float = Field(0, ge=0)
+    parts_needed: bool = False
 
     @model_validator(mode="after")
     def total_in_range(self):

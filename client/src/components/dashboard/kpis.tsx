@@ -36,7 +36,37 @@ const KPIS = [
     note: () => "Mean time between failures",
   },
 ];
+const pctTile = (key, label, better, note) => ({
+  key,
+  label,
+  unit: "%",
+  digits: 1,
+  better,
+  note: () => note,
+});
+export const MAINT_KPIS = [
+  pctTile("pm_pct", "PM compliance", 1, "PM tasks done on time"),
+  pctTile("sc_pct", "Schedule compliance", 1, "Scheduled tasks completed"),
+  pctTile("pmr_pct", "Planned ratio", 1, "Planned share of maintenance hours"),
+  {
+    key: "backlog_h",
+    label: "Backlog",
+    unit: "h",
+    digits: 1,
+    better: -1,
+    note: () => "Overdue PM hours",
+  },
+  {
+    key: "cost_unit",
+    label: "Cost per unit",
+    digits: 2,
+    better: -1,
+    note: () => "Maintenance cost ÷ pieces made",
+  },
+  pctTile("spa_pct", "Spares availability", 1, "Parts on hand when needed"),
+];
 const GRID = "grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3";
+const GRID_3 = "grid grid-cols-2 lg:grid-cols-3 gap-3 mb-3";
 const HEAD = "flex items-center justify-between gap-2 min-h-8 px-2.5 pb-1.5";
 const BODY = "rounded-sm border border-line bg-panel shadow-card p-4";
 const TONE = { good: "text-good-ink", bad: "text-bad-ink", flat: "text-muted" };
@@ -66,7 +96,7 @@ export function KpiSkeleton() {
   );
 }
 
-export function Kpis({ kpi, monthly, month, total }: any) {
+export function Kpis({ kpi, monthly, month, total, specs = KPIS }: any) {
   const current = new Date().toISOString().slice(0, 7);
   const ref = month
     ? month < current
@@ -74,8 +104,8 @@ export function Kpis({ kpi, monthly, month, total }: any) {
       : -1
     : monthly.findLastIndex((m) => m.month < current && m.events);
   return (
-    <div className={GRID}>
-      {KPIS.map((k, i) => (
+    <div className={specs.length > 4 ? GRID_3 : GRID}>
+      {specs.map((k, i) => (
         <Kpi
           key={k.key}
           index={i}

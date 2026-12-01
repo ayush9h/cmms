@@ -13,7 +13,7 @@ ROLES = ("employee", "manager")
 TIERS = ("free", "premium")
 # What a free account may record. Premium is unlimited. The keys are the nouns
 # shown to the user, so there is no second table of labels to keep in step.
-FREE_LIMITS = {"assets": 5, "breakdowns": 30, "rejections": 30, "PPC entries": 30}
+FREE_LIMITS = {"assets": 5, "breakdowns": 30, "rejections": 30, "PPC entries": 30, "PM tasks": 30}
 
 
 def free_limit(user, kind: str) -> int | None:

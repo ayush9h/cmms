@@ -5,7 +5,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 from app.db_service.db import async_session_maker, engine
-from app.db_service.models import Asset, Breakdown, PpcEntry, Rejection
+from app.db_service.models import Asset, Breakdown, PmTask, PpcEntry, Rejection
 from app.store import frames
 
 
@@ -17,7 +17,7 @@ class Store:
 
     async def refresh(self):
         async with engine.connect() as conn:
-            a, b, r, p = await conn.run_sync(frames.load_frames)
+            a, b, r, p, t = await conn.run_sync(frames.load_frames)
         a = frames.prepare_assets(a)
         names = a[["id", "area", "name"]]
         b = frames.prepare_breakdowns(b, names)
@@ -32,6 +32,7 @@ class Store:
         self.rejections = r[frames.REJECTION_COLS].reset_index(drop=True)
         self.ppc_entries = p = frames.prepare_ppc(p, names)
         self.ppc = frames.ppc_slots(p, b, r)
+        self.pm = frames.prepare_pm(t, names)
 
     def next_asset_id(self):
         nums = self.assets["id"].str.extract(r"(\d+)$")[0].dropna().astype(int)
@@ -85,7 +86,7 @@ class Store:
                     # one transaction: add the new row, move children onto it, drop the old
                     session.add(Asset.model_validate({**record, "sno": row.sno}))
                     await session.flush()
-                    for model in (Breakdown, Rejection, PpcEntry):
+                    for model in (Breakdown, Rejection, PpcEntry, PmTask):
                         await session.execute(
                             update(model)
                             .where(model.asset_id == old_id)
@@ -121,6 +122,36 @@ class Store:
             # ppc_entries is the stored rows; self.ppc is the derived slot view
             self._cap(self.ppc_entries, limit)
             await self.insert(PpcEntry(**record))
+
+    async def add_pm(self, record: dict, limit: int | None = None):
+        async with self.lock:
+            self._cap(self.pm, limit)
+            await self.insert(PmTask(**record))
+
+    async def complete_pm(self, entry_id: int, record: dict):
+        """Close a task; a recurring one schedules its next due date in the same commit."""
+        async with self.lock:
+            async with async_session_maker() as session:
+                row = await session.get(PmTask, entry_id)
+                if row is None:
+                    raise KeyError(entry_id)
+                if row.done is not None:
+                    raise ValueError(entry_id)
+                for key, value in record.items():
+                    setattr(row, key, value)
+                if row.every_days:
+                    session.add(
+                        PmTask(
+                            asset_id=row.asset_id,
+                            title=row.title,
+                            due=row.due + dt.timedelta(days=row.every_days),
+                            every_days=row.every_days,
+                            est_hours=row.est_hours,
+                            entered_by=row.entered_by,
+                        )
+                    )
+                await session.commit()
+            await self.refresh()
 
     async def update(self, model, entry_id: int, record: dict):
         async with self.lock:

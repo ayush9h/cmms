@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { List, Save, Wrench, X } from "lucide-react";
+import { Check, List, Save, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -48,6 +48,8 @@ export function BreakdownForm({ edit }: any) {
     wrench: "",
     description: "",
     action: "",
+    cost: "",
+    parts_needed: false,
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<any>(null);
@@ -73,6 +75,8 @@ export function BreakdownForm({ edit }: any) {
       wrench: String(d.wrench),
       description: d.description,
       action: d.action,
+      cost: d.cost ? String(d.cost) : "",
+      parts_needed: d.parts_needed,
     });
   }, [entry.data]);
 
@@ -109,6 +113,7 @@ export function BreakdownForm({ edit }: any) {
       const body = {
         ...form,
         ...minutes,
+        cost: Math.max(0, Number(form.cost) || 0),
         description: form.description.trim(),
         action: form.action.trim(),
       };
@@ -334,6 +339,55 @@ export function BreakdownForm({ edit }: any) {
                       : "Ends —"}
                   </small>
                 </output>
+              </Field>
+            </FormSection>
+
+            <FormSection
+              id="sec-cost"
+              title="Cost & spares"
+              sub="Repair cost (parts and labour) and whether spare parts were needed. Feeds cost per unit and spares availability."
+              cols={2}
+            >
+              <Field label="Repair cost">
+                <input
+                  {...bind("cost")}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="0.01"
+                  placeholder="0"
+                />
+              </Field>
+              <Field
+                as="div"
+                label="Spare parts"
+                hint="If parts were needed, any spares wait time counts as not available."
+              >
+                <label
+                  className={`inline-flex items-center gap-2 h-10 pl-2.5 pr-3 rounded-sm border text-sm font-semibold cursor-pointer w-fit ${
+                    form.parts_needed
+                      ? "border-bd bg-bd-soft text-bd"
+                      : "border-line-strong text-ink-2 hover:border-field-hover"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={form.parts_needed}
+                    onChange={(e) => set("parts_needed")(e.target.checked)}
+                    className="sr-only"
+                  />
+                  <span
+                    className={`grid place-items-center size-4 rounded border ${
+                      form.parts_needed
+                        ? "border-bd bg-bd text-white"
+                        : "border-line-strong bg-panel"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {form.parts_needed && <Check size={12} strokeWidth={3} />}
+                  </span>
+                  Spare parts were needed
+                </label>
               </Field>
             </FormSection>
 

@@ -8,7 +8,7 @@ import { ErrorState, ExportLink, FilterMenu, PageHead } from "@/components/ui";
 import { fmt } from "@/lib/format";
 import { query } from "@/lib/api";
 import { useJson } from "@/lib/hooks";
-import { Kpis, KpiSkeleton } from "./kpis";
+import { Kpis, KpiSkeleton, MAINT_KPIS } from "./kpis";
 
 const BONE = (
   <div className={"min-w-0 rounded-sm border border-line bg-shell p-1.5"}>
@@ -184,6 +184,12 @@ export function Dashboard() {
               monthly={data.monthly}
               month={filters.month}
               total={data.kpi.assets_total}
+            />
+            <Kpis
+              specs={MAINT_KPIS}
+              kpi={data.kpi.maint}
+              monthly={data.monthly}
+              month={filters.month}
             />
             <div className="grid grid-cols-12 gap-3">
               <div className={full} style={delay(0)}>

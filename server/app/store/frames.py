@@ -1,9 +1,9 @@
-"""Shapes the four raw tables into the frames every read endpoint queries."""
+"""Shapes the five raw tables into the frames every read endpoint queries."""
 
 import pandas as pd
 from sqlalchemy import select
 
-from app.db_service.models import Asset, Breakdown, PpcEntry, Rejection
+from app.db_service.models import Asset, Breakdown, PmTask, PpcEntry, Rejection
 from app.store.clock import clock
 from app.store.constants import CAUSE_KEYS, PHASES
 
@@ -21,6 +21,8 @@ BREAKDOWN_COLS = [
     "stop",
     "minutes",
     *PHASES,
+    "cost",
+    "parts_needed",
     "remarks",
     "action",
     "entered_by",
@@ -57,7 +59,7 @@ PPC_DERIVED = [
 def load_frames(conn):
     return tuple(
         pd.read_sql(select(m).order_by(m.id), conn)
-        for m in (Asset, Breakdown, Rejection, PpcEntry)
+        for m in (Asset, Breakdown, Rejection, PpcEntry, PmTask)
     )
 
 
@@ -87,6 +89,16 @@ def prepare_rejections(r, names):
     r["month"] = r["date"].dt.strftime("%Y-%m")
     r["rejected"] = r[CAUSE_KEYS].sum(axis=1).astype(int)
     return r
+
+
+def prepare_pm(t, names):
+    t = t.rename(columns={"id": "entry_id", "asset_id": "id"}).merge(
+        names, on="id", how="left"
+    )
+    t["due"] = pd.to_datetime(t["due"])
+    t["done"] = pd.to_datetime(t["done"])
+    t["month"] = t["due"].dt.strftime("%Y-%m")
+    return t
 
 
 def period(b):

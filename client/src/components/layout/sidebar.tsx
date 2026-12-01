@@ -2,6 +2,7 @@
 
 import {
   Box,
+  CalendarCheck,
   ChevronDown,
   ClipboardList,
   Factory,
@@ -71,7 +72,7 @@ const NAV = [
   {
     label: "Maintenance Excellence",
     Icon: ClipboardClock,
-    match: ["/breakdowns"],
+    match: ["/breakdowns", "/maintenance"],
     children: [
       {
         href: "/breakdowns/new",
@@ -79,6 +80,12 @@ const NAV = [
         hint: "Machine stoppage and repair time",
         Icon: Wrench,
         tone: "bd",
+      },
+      {
+        href: "/maintenance",
+        label: "PM Schedule",
+        hint: "Planned maintenance tasks, due dates and completion",
+        Icon: CalendarCheck,
       },
     ],
   },
