@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/auth/provider";
 import { postJson, putJson } from "@/lib/api";
+import { today } from "@/lib/format";
 import { useJson } from "@/lib/hooks";
 import {
   Field,
@@ -18,7 +19,6 @@ import {
 } from "@/components/ui";
 import { shiftOf } from "@/lib/constants";
 
-const today = () => new Date().toLocaleDateString("en-CA");
 const toInt = (v) => (v === "" ? 0 : Math.max(0, Math.floor(Number(v)) || 0));
 const DISPOSITION = {
   Scrap: "Part is discarded and counted as lost.",
@@ -51,7 +51,7 @@ export function RejectionForm({ edit }: any) {
 
   useEffect(() => {
     const d = entry.data;
-    if (!d) return;
+    if (!d || entry.busy) return; // fresh only
     setForm({
       date: d.date,
       shift: d.shift,
@@ -68,7 +68,7 @@ export function RejectionForm({ edit }: any) {
           .map(([k, v]) => [k, String(v)]),
       ),
     );
-  }, [entry.data]);
+  }, [entry.data, entry.busy]);
 
   const causes = options.data?.cause ?? [];
   const asset = options.data?.asset.find((a) => a.id === form.asset_id);
@@ -163,7 +163,7 @@ export function RejectionForm({ edit }: any) {
           >
             Can’t reach the OPMAX server: {options.error.message}.
           </p>
-        ) : !options.data || (edit && !entry.data) ? (
+        ) : !options.data || (edit && (entry.busy || !entry.data)) ? (
           <div
             className={"rounded-sm border border-line bg-panel shadow-card p-5"}
             role="status"

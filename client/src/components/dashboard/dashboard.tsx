@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ErrorState, ExportLink, FilterMenu, PageHead } from "@/components/ui";
 import { fmt } from "@/lib/format";
 import { query } from "@/lib/api";
-import { useJson } from "@/lib/hooks";
+import { narrowMachines, useJson } from "@/lib/hooks";
 import { Kpis, KpiSkeleton, MAINT_KPIS } from "./kpis";
 
 const BONE = (
@@ -52,10 +52,7 @@ export function Dashboard() {
   const set = (key, value) =>
     setFilters((f) => {
       const next = { ...f, [key]: value };
-      if (key === "area" && value.length)
-        next.asset = f.asset.filter((id) =>
-          value.includes(assets.find((a) => a.id === id)?.area),
-        );
+      if (key === "area") next.asset = narrowMachines(f.asset, value, assets);
       return next;
     });
   const flip = (key, value) =>

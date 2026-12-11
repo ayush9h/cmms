@@ -33,6 +33,8 @@ def breakdown_record(body: BreakdownIn, s: Store):
         "action": body.action,
         "cost": body.cost,
         "parts_needed": body.parts_needed,
+        "spares_used": body.spares_used,
+        "technician": body.technician,
     }
 
 

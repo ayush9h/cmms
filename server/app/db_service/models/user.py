@@ -1,3 +1,6 @@
+import datetime as dt
+
+from sqlalchemy import DateTime, func
 from sqlmodel import Field, SQLModel
 
 
@@ -10,3 +13,7 @@ class User(SQLModel, table=True):
     role: str = Field(max_length=20)
     tier: str = Field(default="free", max_length=20)
     password_hash: str = Field(max_length=160)
+    # starts the free month; see app.auth.free_limit
+    created_at: dt.datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True), sa_column_kwargs={"server_default": func.now()}
+    )

@@ -290,7 +290,7 @@ def breakdown_rows(
         df = df[df["date"] >= pd.Timestamp(date_from)]
     if date_to:
         df = df[df["date"] <= pd.Timestamp(date_to)]
-    df = search(df, q, ["id", "name", "problem", "remarks", "action", "entered_by"])
+    df = search(df, q, ["id", "name", "problem", "remarks", "action", "technician", "spares_used", "entered_by"])
     return df.sort_values(["date", "start"], ascending=False, kind="stable")
 
 
@@ -330,6 +330,8 @@ def breakdown_item(r):
         **{k: int(getattr(r, k)) for k in PHASES},
         "cost": float(r.cost),
         "parts_needed": bool(r.parts_needed),
+        "spares_used": r.spares_used,
+        "technician": r.technician,
         "description": r.remarks,
         "action": r.action,
         "entered_by": r.entered_by,

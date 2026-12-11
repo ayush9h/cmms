@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useReducer, useState } from "react";
 import { useAuth } from "@/auth/provider";
 import { UpgradeDialog } from "@/components/premium/upgrade-dialog";
-import { fmt } from "@/lib/format";
+import { fmt, today } from "@/lib/format";
 import { postJson, putJson, query } from "@/lib/api";
 import { useJson } from "@/lib/hooks";
 import {
@@ -18,8 +18,6 @@ import {
   PageHead,
   Select,
 } from "@/components/ui";
-
-const today = () => new Date().toLocaleDateString("en-CA");
 
 const EMPTY = {
   id: "",
@@ -183,7 +181,8 @@ function AssetForm({ assetId }: any) {
     }
   }
 
-  const ready = options.data && assets.data && (!editing || existing);
+  const ready =
+    options.data && assets.data && !assets.busy && (!editing || existing);
   const age = form.installed
     ? Math.max(
         0,
@@ -216,11 +215,17 @@ function AssetForm({ assetId }: any) {
           </p>
         ) : capped ? (
           <ErrorState
-            title={`The free plan covers ${assets.data.limit} assets`}
+            title={
+              assets.data.limit === 0
+                ? "Your free month has ended"
+                : `The free plan covers ${assets.data.limit} assets`
+            }
           >
             <p>
-              Your register is full, so new assets need an upgrade. You can
-              still edit the {assets.data.all} already registered.
+              {assets.data.limit === 0
+                ? "New assets need an upgrade."
+                : "Your register is full, so new assets need an upgrade."}{" "}
+              You can still edit the {assets.data.all} already registered.
             </p>
             <div className="flex flex-wrap gap-2.5">
               <button

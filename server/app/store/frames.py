@@ -23,6 +23,8 @@ BREAKDOWN_COLS = [
     *PHASES,
     "cost",
     "parts_needed",
+    "spares_used",
+    "technician",
     "remarks",
     "action",
     "entered_by",

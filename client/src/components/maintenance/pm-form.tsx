@@ -7,10 +7,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/auth/provider";
 import { postJson, putJson } from "@/lib/api";
+import { today } from "@/lib/format";
 import { useJson } from "@/lib/hooks";
-import { Field, FormFoot, FormSection, PageHead, Select } from "@/components/ui";
+import {
+  Field,
+  FormFoot,
+  FormSection,
+  PageHead,
+  Select,
+} from "@/components/ui";
 
-const today = () => new Date().toLocaleDateString("en-CA");
 const ALERT =
   "mb-4 px-3.5 py-2.5 rounded-sm border border-danger-line bg-danger-bg text-danger-ink";
 
@@ -37,7 +43,7 @@ export function PmForm({ edit }: any) {
 
   useEffect(() => {
     const d = entry.data;
-    if (!d) return;
+    if (!d || entry.busy) return; // fresh only
     setForm({
       asset_id: d.id,
       title: d.title,
@@ -45,7 +51,7 @@ export function PmForm({ edit }: any) {
       every_days: d.every_days ? String(d.every_days) : "",
       est_hours: String(d.est_hours),
     });
-  }, [entry.data]);
+  }, [entry.data, entry.busy]);
 
   const asset = options.data?.asset.find((a) => a.id === form.asset_id);
 
@@ -100,7 +106,7 @@ export function PmForm({ edit }: any) {
           <p className={ALERT} role="alert">
             Can’t reach the OPMAX server: {options.error.message}.
           </p>
-        ) : !options.data || (edit && !entry.data) ? (
+        ) : !options.data || (edit && (entry.busy || !entry.data)) ? (
           <div
             className="h-[220px] rounded-sm bg-[linear-gradient(90deg,var(--ground),var(--panel-2),var(--ground))] bg-[length:200%_100%] animate-shimmer"
             role="status"

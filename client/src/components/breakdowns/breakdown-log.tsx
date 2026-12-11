@@ -13,7 +13,7 @@ import {
 import Link from "next/link";
 import { Fragment, useRef, useState } from "react";
 import { PHASES } from "@/lib/constants";
-import { fmt, plural } from "@/lib/format";
+import { fmt, iso, plural } from "@/lib/format";
 import { query } from "@/lib/api";
 import {
   narrowMachines,
@@ -34,7 +34,6 @@ import {
 
 const keyOf = (r) => `${r.id}|${r.date}|${r.start}`;
 const list = (values = []) => values.map((v) => ({ value: v, label: v }));
-const iso = (d) => d.toLocaleDateString("en-CA");
 const shift = (days) => {
   const d = new Date();
   d.setDate(d.getDate() + days);
@@ -492,6 +491,16 @@ export function BreakdownLog({ logged }: any) {
                                     <div>
                                       <dt>Action taken</dt>
                                       <dd>{r.action || "Not recorded"}</dd>
+                                    </div>
+                                    <div>
+                                      <dt>Spares used</dt>
+                                      <dd>
+                                        {r.spares_used || "None recorded"}
+                                      </dd>
+                                    </div>
+                                    <div>
+                                      <dt>Technician</dt>
+                                      <dd>{r.technician || "Not recorded"}</dd>
                                     </div>
                                     <div>
                                       <dt>Asset</dt>

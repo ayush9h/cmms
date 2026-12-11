@@ -21,6 +21,8 @@ class BreakdownIn(Strict):
     action: str = Field(min_length=3, max_length=500)
     cost: float = Field(0, ge=0)
     parts_needed: bool = False
+    spares_used: str = Field("", max_length=300)
+    technician: str = Field(min_length=2, max_length=80)
 
     @model_validator(mode="after")
     def total_in_range(self):

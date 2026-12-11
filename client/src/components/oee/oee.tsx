@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Card, ErrorState, FilterMenu, PageHead } from "@/components/ui";
 import { query } from "@/lib/api";
 import { fmt } from "@/lib/format";
-import { useJson } from "@/lib/hooks";
+import { narrowMachines, useJson } from "@/lib/hooks";
 import { METRICS, pct } from "./metrics";
 
 const OeeChart = dynamic(() => import("./oee-chart").then((m) => m.OeeChart), {
@@ -108,10 +108,7 @@ export function Oee({ logged }: any) {
   const set = (key, value) =>
     setFilters((f) => {
       const next = { ...f, [key]: value };
-      if (key === "area" && value.length)
-        next.asset = f.asset.filter((id) =>
-          value.includes(assets.find((a) => a.id === id)?.area),
-        );
+      if (key === "area") next.asset = narrowMachines(f.asset, value, assets);
       return next;
     });
   const retry = () => setNonce((n) => n + 1);

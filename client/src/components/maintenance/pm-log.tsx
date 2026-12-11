@@ -12,7 +12,7 @@ import {
 import { CalendarCheck, Check, Pencil, Plus, RotateCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { fmt, plural } from "@/lib/format";
+import { fmt, plural, today } from "@/lib/format";
 import { postJson, query } from "@/lib/api";
 import { useDebounced, useJson, useListState } from "@/lib/hooks";
 import {
@@ -24,7 +24,6 @@ import {
   Pager,
 } from "@/components/ui";
 
-const today = () => new Date().toLocaleDateString("en-CA");
 const STATUS = [
   ["1", "Open"],
   ["0", "Done"],
@@ -44,6 +43,7 @@ export function PmLog() {
   );
   const [closing, setClosing] = useState<any>(null);
   const retry = () => dispatch({ type: "retry" });
+  const now = today();
 
   return (
     <>
@@ -126,7 +126,7 @@ export function PmLog() {
                     </thead>
                     <tbody>
                       {data.items.map((r) => {
-                        const late = open ? r.due < today() : r.done > r.due;
+                        const late = open ? r.due < now : r.done > r.due;
                         return (
                           <tr key={r.entry_id} className="hover:bg-hover">
                             <td
@@ -227,6 +227,7 @@ export function PmLog() {
         )}
       </main>
       <DoneDialog
+        key={closing?.entry_id ?? "none"}
         task={closing}
         onClose={() => setClosing(null)}
         onDone={() => {
@@ -259,7 +260,6 @@ function DoneDialog({ task, onClose, onDone }: any) {
         actual_hours: Number(form.actual_hours) || 0,
         cost: Number(form.cost) || 0,
       });
-      setForm(BLANK_DONE());
       onDone();
     } catch (err: any) {
       setError(err.message);

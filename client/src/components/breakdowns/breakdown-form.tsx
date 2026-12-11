@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/auth/provider";
 import { PHASES, shiftOf } from "@/lib/constants";
-import { fmt } from "@/lib/format";
+import { fmt, today } from "@/lib/format";
 import { postJson, putJson } from "@/lib/api";
 import { useJson } from "@/lib/hooks";
 import {
@@ -19,7 +19,6 @@ import {
   ShiftPicker,
 } from "@/components/ui";
 
-const today = () => new Date().toLocaleDateString("en-CA");
 const nowTime = () => new Date().toTimeString().slice(0, 5);
 const toInt = (v) => (v === "" ? 0 : Math.max(0, Math.floor(Number(v)) || 0));
 
@@ -50,6 +49,8 @@ export function BreakdownForm({ edit }: any) {
     action: "",
     cost: "",
     parts_needed: false,
+    spares_used: "",
+    technician: "",
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<any>(null);
@@ -62,7 +63,7 @@ export function BreakdownForm({ edit }: any) {
 
   useEffect(() => {
     const d = entry.data;
-    if (!d) return;
+    if (!d || entry.busy) return; // fresh only
     setForm({
       date: d.date,
       start: d.start,
@@ -77,8 +78,10 @@ export function BreakdownForm({ edit }: any) {
       action: d.action,
       cost: d.cost ? String(d.cost) : "",
       parts_needed: d.parts_needed,
+      spares_used: d.spares_used,
+      technician: d.technician,
     });
-  }, [entry.data]);
+  }, [entry.data, entry.busy]);
 
   const minutes = {
     diagnose: toInt(form.diagnose),
@@ -107,6 +110,8 @@ export function BreakdownForm({ edit }: any) {
       );
     if (form.action.trim().length < 3)
       return setError("Describe the action taken to fix it.");
+    if (form.technician.trim().length < 2)
+      return setError("Enter the name of the technician who attended.");
     setSaving(true);
     setError(null);
     try {
@@ -116,6 +121,8 @@ export function BreakdownForm({ edit }: any) {
         cost: Math.max(0, Number(form.cost) || 0),
         description: form.description.trim(),
         action: form.action.trim(),
+        spares_used: form.spares_used.trim(),
+        technician: form.technician.trim(),
       };
       const res = await (edit
         ? putJson(`/api/breakdowns/${edit}`, body)
@@ -173,7 +180,7 @@ export function BreakdownForm({ edit }: any) {
           >
             Can’t reach the OPMAX server: {options.error.message}.
           </p>
-        ) : !options.data || (edit && !entry.data) ? (
+        ) : !options.data || (edit && (entry.busy || !entry.data)) ? (
           <div
             className={"rounded-sm border border-line bg-panel shadow-card p-5"}
             role="status"
@@ -304,6 +311,15 @@ export function BreakdownForm({ edit }: any) {
                   placeholder="e.g. Replaced front spindle bearing, rebalanced and test-ran for 30 min"
                 />
               </Field>
+              <Field label="Technician" hint="Who attended the breakdown.">
+                <input
+                  {...bind("technician")}
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  placeholder="e.g. Ramesh Kumar"
+                />
+              </Field>
             </FormSection>
 
             <FormSection
@@ -388,6 +404,16 @@ export function BreakdownForm({ edit }: any) {
                   </span>
                   Spare parts were needed
                 </label>
+              </Field>
+              <Field
+                label="Spares used"
+                hint="Part names, numbers and quantities."
+              >
+                <input
+                  {...bind("spares_used")}
+                  maxLength={300}
+                  placeholder="e.g. 1 × SKF 6205 bearing, 2 × O-ring 40 mm"
+                />
               </Field>
             </FormSection>
 

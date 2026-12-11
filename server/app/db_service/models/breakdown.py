@@ -20,6 +20,8 @@ class Breakdown(SQLModel, table=True):
     wrench: int
     cost: float = 0
     parts_needed: bool = False
+    spares_used: str = Field(default="", max_length=300)
+    technician: str = Field(default="", max_length=80)
     remarks: str = Field(default="", max_length=500)
     action: str = Field(default="", max_length=500)
     entered_by: str = Field(default="", max_length=120)

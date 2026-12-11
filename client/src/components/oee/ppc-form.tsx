@@ -23,13 +23,9 @@ import {
 } from "@/components/ui";
 import { getJson, postJson, query } from "@/lib/api";
 import { SHIFTS } from "@/lib/constants";
-import { fmt, plural } from "@/lib/format";
+import { fmt, iso, plural } from "@/lib/format";
 import { useJson } from "@/lib/hooks";
 
-// toLocaleDateString rebuilds its formatter on every call; the plan formats
-// up to 400 days at a time, so share one.
-const isoFmt = new Intl.DateTimeFormat("en-CA");
-const iso = (d) => isoFmt.format(d);
 const now = new Date();
 const MONTH: [string, string] = [
   iso(new Date(now.getFullYear(), now.getMonth(), 1)),

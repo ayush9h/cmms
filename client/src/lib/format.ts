@@ -13,6 +13,9 @@ const dayFmt = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
   timeZone: "UTC",
 });
+const isoFmt = new Intl.DateTimeFormat("en-CA");
+export const iso = (d: Date) => isoFmt.format(d);
+export const today = () => iso(new Date());
 const num = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 
 export const fmt = {

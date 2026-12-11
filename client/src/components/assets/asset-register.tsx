@@ -93,7 +93,11 @@ export function AssetRegister({ created, updated }: any) {
         sub={
           data && options.data
             ? `${plural(data.all, "asset")} across ${plural(options.data.area.length, "shop")}${
-                limit == null ? "" : ` · ${left} of ${limit} free slots left`
+                limit == null
+                  ? ""
+                  : limit === 0
+                    ? " · free month ended"
+                    : ` · ${left} of ${limit} free slots left`
               }`
             : "Loading…"
         }
@@ -125,7 +129,10 @@ export function AssetRegister({ created, updated }: any) {
             }
             role="status"
           >
-            The free plan covers {limit} assets. Editing stays open —{" "}
+            {limit === 0
+              ? "Your free month has ended."
+              : `The free plan covers ${limit} assets.`}{" "}
+            Editing stays open —{" "}
             <button
               type="button"
               onClick={() => setUpgrade(true)}

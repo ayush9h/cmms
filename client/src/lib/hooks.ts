@@ -41,28 +41,38 @@ export const narrowMachines = (
   ids: string[],
   areas: string[],
   assets: any[],
-) =>
-  areas.length
-    ? ids.filter((id) => areas.includes(assets.find((a) => a.id === id)?.area))
-    : ids;
+) => {
+  if (!areas.length) return ids;
+  const areaOf = new Map(assets.map((a) => [a.id, a.area]));
+  return ids.filter((id) => areas.includes(areaOf.get(id)));
+};
 
 type Json = { data: any; error: any; busy: boolean };
 
+// last data per url
+const seen = new Map<string, any>();
+export const clearSeen = () => seen.clear();
+
 export function useJson(url: string | null | undefined, nonce = 0): Json {
-  const [state, setState] = useState<Json>({
-    data: null,
+  const [state, setState] = useState<Json>(() => ({
+    data: (url && seen.get(url)) ?? null,
     error: null,
     busy: true,
-  });
+  }));
   useEffect(() => {
     if (!url) {
       setState({ data: null, error: null, busy: false });
       return;
     }
     const ctl = new AbortController();
-    setState((s) => ({ ...s, busy: true }));
+    setState((s) => ({ ...s, data: seen.get(url) ?? s.data, busy: true }));
     getJson(url, { signal: ctl.signal })
-      .then((data) => setState({ data, error: null, busy: false }))
+      .then((data) => {
+        seen.delete(url);
+        seen.set(url, data);
+        if (seen.size > 50) seen.delete(seen.keys().next().value!); // drop oldest
+        setState({ data, error: null, busy: false });
+      })
       .catch(
         (error) =>
           !ctl.signal.aborted &&

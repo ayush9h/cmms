@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { getJson, postJson } from "@/lib/api";
+import { clearSeen } from "@/lib/hooks";
 
 const AuthContext = createContext<any>(null);
 
@@ -29,7 +30,10 @@ export function AuthProvider({ children }: any) {
 
   useEffect(() => {
     refresh();
-    const signedOut = () => setState({ user: null, loading: false });
+    const signedOut = () => {
+      clearSeen();
+      setState({ user: null, loading: false });
+    };
     window.addEventListener("opmax:unauthorized", signedOut);
     return () => window.removeEventListener("opmax:unauthorized", signedOut);
   }, [refresh]);
@@ -48,6 +52,7 @@ export function AuthProvider({ children }: any) {
       },
       logout: async () => {
         await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+        clearSeen();
         setState({ user: null, loading: false, signedOut: true });
       },
     }),
